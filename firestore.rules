@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /analytics_events/{eventId} {
+      // Allow public telemetry creation with strict schema, ID, size, and server timestamp bounds
+      allow create: if isValidId(eventId)
+        && isValidAnalyticsEventCreate(incoming());
+
+      // Verified owner-only reads, queries, updates, and deletes
+      allow get, list: if isOwnerAdmin();
+      allow update: if isOwnerAdmin()
+        && isValidId(eventId)
+        && isValidAnalyticsEventUpdate(incoming());
+      allow delete: if isOwnerAdmin() && isValidId(eventId);
+    }
+
+    match /users/{userId}/workspaces/{workspaceId} {
+      // Strictly isolated to the verified signed-in owner (no PII stored)
+      allow get: if isSignedInOwner(userId) && isValidId(userId) && isValidId(workspaceId);
+      allow list: if isSignedInOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedInOwner(userId)
+        && isValidId(userId)
+        && isValidId(workspaceId)
+        && isValidWorkspaceCreate(incoming(), userId);
+      allow update: if isSignedInOwner(userId)
+        && isValidId(userId)
+        && isValidId(workspaceId)
+        && isValidWorkspaceUpdate(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'datasetName',
+          'recordCount',
+          'isSampleData',
+          'transactions',
+          'filters',
+          'lastAiInsight',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedInOwner(userId) && isValidId(userId) && isValidId(workspaceId);
+    }
+  }
+
+  function incoming() {
+    return request.resource.data;
+  }
+
+  function existing() {
+    return resource.data;
+  }
+
+  function isValidId(id) {
+    return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+  }
+
+  function isOwnerAdmin() {
+    return request.auth != null
+      && request.auth.token.email_verified == true
+      && request.auth.token.email is string
+      && hashing.sha256('as-admin-v1:49eed9c3540a8e1a389825bd:' + request.auth.token.email.lower()).toHexString().lower()
+        == '82eb1fa9b40d42c8358ecf0b9a5ad0a8d076877034f33c827514b86a12b92fc9';
+  }
+
+  function isSignedInOwner(userId) {
+    return request.auth != null
+      && request.auth.uid == userId
+      && request.auth.token.email_verified == true;
+  }
+
+  function isValidEventPayloadShape(data) {
+    return data.keys().hasAll(['eventType', 'sessionId', 'timestamp', 'createdAt'])
+      && data.keys().hasOnly(['eventType', 'sessionId', 'actionName', 'metadata', 'timestamp', 'createdAt'])
+      && data.eventType is string
+      && data.eventType in ['visitor_session', 'action_run']
+      && data.sessionId is string
+      && data.sessionId.size() >= 5
+      && data.sessionId.size() <= 128
+      && data.sessionId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.timestamp is string
+      && data.timestamp.size() >= 20
+      && data.timestamp.size() <= 30
+      && data.timestamp.matches('^20[2-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,3})?Z$')
+      && (
+        (data.eventType == 'visitor_session' && !('actionName' in data))
+        || (data.eventType == 'action_run'
+            && 'actionName' in data
+            && data.actionName is string
+            && data.actionName.size() >= 1
+            && data.actionName.size() <= 128)
+      )
+      && (!('metadata' in data) || (data.metadata is string && data.metadata.size() <= 1024));
+  }
+
+  function isValidAnalyticsEventCreate(data) {
+    return isValidEventPayloadShape(data)
+      && data.createdAt is timestamp
+      && data.createdAt == request.time;
+  }
+
+  function isValidAnalyticsEventUpdate(data) {
+    return isValidEventPayloadShape(data)
+      && data.createdAt == existing().createdAt
+      && data.sessionId == existing().sessionId
+      && data.eventType == existing().eventType;
+  }
+
+  function isValidWorkspaceShape(data, userId) {
+    return data.keys().hasAll(['ownerId', 'name', 'datasetName', 'recordCount', 'transactions', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly([
+        'ownerId',
+        'name',
+        'datasetName',
+        'recordCount',
+        'isSampleData',
+        'transactions',
+        'filters',
+        'lastAiInsight',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.ownerId is string
+      && data.ownerId == request.auth.uid
+      && data.ownerId == userId
+      && data.name is string
+      && data.name.size() >= 1
+      && data.name.size() <= 120
+      && data.datasetName is string
+      && data.datasetName.size() >= 1
+      && data.datasetName.size() <= 160
+      && data.recordCount is int
+      && data.recordCount >= 1
+      && data.recordCount <= 1500
+      && (!('isSampleData' in data) || data.isSampleData is bool)
+      && data.transactions is list
+      && data.transactions.size() >= 1
+      && data.transactions.size() <= 1500
+      && data.transactions[0] is map
+      && (!('filters' in data) || data.filters is map)
+      && (!('lastAiInsight' in data) || (data.lastAiInsight is string && data.lastAiInsight.size() <= 15000));
+  }
+
+  function isValidWorkspaceCreate(data, userId) {
+    return isValidWorkspaceShape(data, userId)
+      && data.createdAt is timestamp
+      && data.createdAt == request.time
+      && data.updatedAt is timestamp
+      && data.updatedAt == request.time;
+  }
+
+  function isValidWorkspaceUpdate(data, userId) {
+    return isValidWorkspaceShape(data, userId)
+      && data.createdAt == existing().createdAt
+      && data.ownerId == existing().ownerId
+      && data.updatedAt is timestamp
+      && data.updatedAt == request.time;
+  }
+}

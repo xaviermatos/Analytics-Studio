@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "AnalyticsEvent": {
+      "title": "Analytics Event",
+      "description": "Represents a telemetry session or action event",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": ["visitor_session", "action_run"],
+          "maxLength": 32,
+          "description": "Type of analytics event"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique session identifier"
+        },
+        "actionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Name of the action if action_run"
+        },
+        "metadata": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Optional metadata"
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 30,
+          "description": "ISO-8601 timestamp of the event"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp"
+        }
+      },
+      "required": ["eventType", "sessionId", "timestamp", "createdAt"]
+    },
+    "SavedWorkspace": {
+      "title": "Saved Workspace",
+      "description": "A user-saved analytics dataset snapshot, filter state, and optional AI insight summary",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User-assigned workspace label"
+        },
+        "datasetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Original file or dataset name"
+        },
+        "recordCount": {
+          "type": "integer",
+          "description": "Number of transaction rows stored in this snapshot"
+        },
+        "isSampleData": {
+          "type": "boolean",
+          "description": "Whether the dataset originated from the built-in sample"
+        },
+        "transactions": {
+          "type": "array",
+          "description": "Normalized transaction records (bounded up to 1500 items)"
+        },
+        "filters": {
+          "type": "object",
+          "description": "Saved slicer filter configuration"
+        },
+        "lastAiInsight": {
+          "type": "string",
+          "maxLength": 15000,
+          "description": "Optional latest AI insights report text"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated last update timestamp"
+        }
+      },
+      "required": ["ownerId", "name", "datasetName", "recordCount", "transactions", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/analytics_events/{eventId}": {
+      "schema": {
+        "$ref": "AnalyticsEvent"
+      },
+      "description": "Collection of visitor sessions and action events"
+    },
+    "/users/{userId}/workspaces/{workspaceId}": {
+      "schema": {
+        "$ref": "SavedWorkspace"
+      },
+      "description": "Private user-owned saved datasets and analytics workspaces"
+    }
+  }
+}

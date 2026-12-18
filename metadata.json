@@ -1,0 +1,8 @@
+{
+  "name": "Analytics Studio",
+  "description": "High-fidelity interactive visual analytics dashboard for e-commerce orders, products, revenue velocity, and payment distribution.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
