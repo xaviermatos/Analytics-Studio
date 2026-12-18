@@ -6,8 +6,8 @@
 
 <p>
   <a href="https://ai.studio/apps/4fb824e0-4b79-4f38-b090-5b82c74ee4a0?fullscreenApplet=true">
-    <img src="https://img.shields.io/badge/Launch_Live_App-2563EB?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Launch Live App" />
-  </a>
+  <img src="https://img.shields.io/badge/Launch_Live_App-2563EB?style=for-the-badge" alt="Launch Live App" />
+</a>
 </p>
 
 <p>
